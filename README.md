@@ -1,72 +1,56 @@
-# Smart Roster Management System
+# Smart Roster Management System — Time-Slot Edition
 
-A Streamlit + SQLite prototype for monthly employee scheduling across D2C brands, operational processes and pods.
+A Streamlit + SQLite roster planner with team-based scheduling across multiple D2C brands and processes.
 
-## Features
-- Central employee, pod, brand, process and assignment database.
-- 30 fictional employees across 5 pods; 10 brands and 4 processes.
-- Eight single-resource brands and two multi-resource brands.
-- Per-brand/process operating calendars and minimum staffing rules.
-- Employee-specific weekly-off days and date-specific availability.
-- Public holiday calendar.
-- Monthly roster generation and coverage validation.
-- Company, pod, brand, process and employee roster views.
-- Draft history, persistent approval and audit events.
-- Manual assignment updates and availability management.
+## Working hours and shift design
+- Daily window: **09:00–18:00**
+- Lunch break: **13:00–14:00 (60 minutes)**
+- Four two-hour blocks: 09:00–11:00, 11:00–13:00, 14:00–16:00, 16:00–18:00.
+- All employees assigned to the same brand/process team receive the same block.
+- An employee can be assigned to multiple brands/processes on one day if the blocks do not overlap.
+- The scheduler does not impose a fixed minimum headcount per brand/process. The legacy `min_staff` database column is retained for compatibility but ignored.
 
-## Setup (Windows)
-1. Extract the ZIP.
-2. Open the extracted folder in VS Code.
-3. Create/activate a virtual environment:
-   ```powershell
-   python -m venv venv
-   .\venv\Scripts\Activate
-   ```
-4. Install dependencies:
-   ```powershell
-   python -m pip install -r requirements.txt
-   ```
-5. Initialize/migrate the database and seed sample data:
-   ```powershell
-   python seed_data.py
-   ```
-6. Start the application:
-   ```powershell
-   streamlit run dashboard.py
-   ```
+## Scheduling behavior
+1. The app groups assignment rows into brand/process teams.
+2. It checks each team member's weekly off, leave, holiday and comp-off status.
+3. Available team members are kept together in one shared block. Unavailable members are skipped and reported as a warning; if the entire team is unavailable, a critical coverage issue is recorded.
+4. It allocates one common time block to every member of a team.
+5. A member cannot occupy the same time block for two different assignments.
+6. If no common slot is available, the scheduler reports a capacity conflict rather than silently double-booking the employee.
 
-The application uses the included `roster.db` file beside `database.py`. It contains the existing starter records migrated from the uploaded project plus the 30-person fictional dataset. Keep a backup before making changes.
+The allocation is deterministic and greedy (larger teams are placed first). It is an assessment prototype, not a mathematical optimization solver. If employees have more than four two-hour assignments in a day, or team combinations compete for the same slots, a capacity issue can remain.
 
-## Scheduling assumptions
-- Operating rules belong to a brand/process pair, not globally to a brand.
-- Employee weekly offs are configured per employee (weekday number: Monday=0, Sunday=6).
-- A date-specific availability record overrides the default availability of Available.
-- Public-holiday behavior is controlled by each brand/process rule.
-- This MVP assigns every active employee-to-brand/process allocation on each operating day when available.
-- It reports coverage below the configured minimum. It does not silently invent backup resources.
-- A warning is raised when the same employee has multiple process assignments on the same day; in a real operation this should be resolved using shift/time-slot data or an explicit multi-process capacity model.
-- Critical coverage gaps block approval; warning-level overlaps require manager review.
+## Setup on Windows
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate
+python -m pip install -r requirements.txt
+streamlit run dashboard.py
+```
 
-## Architecture
-- `database.py`: SQLite schema, migrations and data access.
-- `seed_data.py`: repeatable fictional sample data.
-- `scheduler.py`: deterministic roster generation.
-- `validator.py`: operating-day and minimum-coverage checks.
-- `roster_manager.py`: roster snapshots, approval and audit trail.
-- `dashboard.py`: Streamlit user interface.
+The included `roster.db` is a copy of the database supplied for this update. The app automatically adds the `start_time`, `end_time` and `break_minutes` columns to roster entries. Keep the original database backup before experimenting.
 
-## Assessment questions
-1. **Data model:** Employees belong to pods; pods have leads. Assignments connect employees, brands and processes. Operating rules are attached to each brand/process pair.
-2. **Scheduling:** The scheduler checks whether a brand/process operates on a date, then checks employee availability and weekly off. The validator compares scheduled staff with minimum coverage.
-3. **Single vs multi-resource brands:** Single-resource brands use one employee assigned across all brand processes. Multi-resource brands distribute processes across two or three employees; one sample process has multiple resource allocations.
-4. **Unavailable single-resource employee:** The employee is not scheduled and validation reports a coverage gap on required operating days.
-5. **Conflicts:** Mandatory coverage gaps are Critical and prevent approval. Same-day multiple responsibilities are Warning issues for manager review.
-6. **Automation vs human control:** Generation, basic validation and persistence are automated. Managers configure rules, resolve gaps, change assignments and approve rosters.
-7. **Scaling:** Move to PostgreSQL, add role-based access, background scheduling jobs, explicit shift/capacity modelling, stronger constraints/optimization and automated tests.
-8. **One more week:** Implement shift-level overlap/capacity constraints, alternative backup recommendations, leave approval workflow, edit impact simulation, authentication, deployment and test coverage.
+## GitHub / Streamlit Cloud
+Commit and push the updated files to the connected branch. Streamlit Community Cloud will redeploy when that branch changes. Do not commit your virtual environment. SQLite storage on ephemeral hosting may not be durable across app restarts/redeployments; use managed persistent storage for a real deployment.
 
-## Limitations
-This is a functional assessment prototype, not a production workforce optimization system. It currently uses a deterministic allocation strategy rather than a global optimization solver. Time-slot overlaps, skill eligibility, employee workload balancing, approval roles and notifications are future improvements.
+## Manager operating guide
 
-## Deployment/submission
-Deploy the Streamlit app (for example, Streamlit Community Cloud) with a persistent database strategy. SQLite on ephemeral hosting may lose data after redeployment; use a managed persistent database for production. Add your own GitHub URL, deployed URL and LinkedIn profile to the submission email.
+The dashboard Overview page displays the rules, workflow, pre-approval checklist and current limitations for managers. Review it before creating a roster.
+
+### Manager checklist
+1. Verify employees, pods and team membership.
+2. Assign each employee only to processes/brands they are trained to support.
+3. Enter weekly offs, leave, holidays and comp-offs.
+4. Configure operating days for each brand/process.
+5. Generate the roster and inspect Company, Pod, Brand, Process and Employee views.
+6. Review warnings and critical capacity issues. Update inputs and regenerate a draft if needed.
+7. Approve only after reviewing the complete roster.
+
+### Important limitations
+- Four fixed two-hour work blocks; no custom shift lengths or custom lunch timing.
+- Deterministic greedy scheduling, not a global optimization solver.
+- No skill validation, workload-volume balancing, SLA forecasting or automatic backup discovery.
+- Available team members stay together; unavailable members are omitted and reported as warnings. If all team members are unavailable, the team gets a critical issue.
+- A scheduled two-hour block does not by itself guarantee full-day service coverage or SLA compliance.
+- Existing saved rosters are snapshots. Generate a new draft after changing team membership, availability or operating days.
+- Local SQLite is suitable for the assessment prototype; production deployment needs managed persistent storage and access controls.
